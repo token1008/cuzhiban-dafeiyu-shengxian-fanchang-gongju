@@ -330,6 +330,20 @@ def engine_status():
     return {"ready": _engine_ready, "error": _converter_error}
 
 
+def release_memory():
+    """Release cached device/CPU memory after a job (keeps loaded model weights)."""
+    import gc
+
+    gc.collect()
+    try:
+        import torch
+
+        if torch.xpu.is_available():
+            torch.xpu.empty_cache()
+    except Exception:
+        pass
+
+
 def warmup():
     try:
         load_converter()

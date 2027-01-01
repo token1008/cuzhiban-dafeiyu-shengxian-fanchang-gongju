@@ -56,6 +56,8 @@ def _worker(job_id: str, input_path: Path, options: dict) -> None:
         with JOBS_LOCK:
             JOBS[job_id].update(status="error", stage="error", message=str(exc)[:300],
                                 error=str(exc)[:500], finished=time.time())
+    finally:
+        pipeline.release_memory()
 
 
 @app.get("/api/health")
