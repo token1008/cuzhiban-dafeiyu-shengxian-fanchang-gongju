@@ -484,7 +484,11 @@ def mix_with_bgm(vocal: np.ndarray, bgm: np.ndarray, sr: int = SR):
     out[: len(bgm)] += bgm.astype(np.float32)
     rv = _active_rms_db(vocal)
     ri = _active_rms_db(bgm)
-    gain = 10 ** (((ri - 2.5) - rv) / 20) if ri > -60.0 and rv > -60.0 else 1.0
+    if ri > -60.0 and rv > -60.0:
+        gain_db = max(-24.0, min(24.0, (ri - 2.5) - rv))
+        gain = 10 ** (gain_db / 20)
+    else:
+        gain = 1.0
     out[: len(vocal)] += vocal.astype(np.float32) * gain
     peak = float(np.max(np.abs(out))) + 1e-9
     if peak > 0.95:
@@ -604,11 +608,15 @@ def follow_source_envelope(src: np.ndarray, voc: np.ndarray, sr: int = SR):
     ev = 20 * np.log10(np.maximum(librosa.feature.rms(y=voc, frame_length=fl, hop_length=hop)[0], 1e-9))
     m = min(len(es), len(ev))
     es, ev = es[:m], ev[:m]
-    # 目标增益：让输出短时 RMS 跟踪原唱（提升上限 20 dB，避免把模型弱音过度放大）
-    target_db = np.clip(es - ev, -45.0, 20.0)
-    # 明显低于演唱电平（-30 dB 以下）的片段视为静音/分离残留：输出压到 -60 dBFS
+    # 目标增益：让输出短时 RMS 跟踪原唱（提升上限 15 dB，避免把模型弱音过度放大）
+    target_db = np.clip(es - ev, -45.0, 15.0)
+    # 电平很低的片段视为静音/分离残留：输出压到 -60 dBFS。
+    # 绝对阈值只在整体录音电平正常时启用（避免把本身就很安静的录音整段压掉），
+    # 相对阈值留足 40 dB 余量（避免把“比高潮安静 30 dB 的轻声主歌”误当静音）。
     ref = float(np.percentile(es, 95))
-    quiet = es < (ref - 30.0)
+    quiet = es < (ref - 40.0)
+    if ref > -35.0:
+        quiet |= es < -48.0
     target_db[quiet] = np.minimum(target_db[quiet], -60.0 - ev[quiet])
     # 平滑增益：衰减快（4ms），恢复稍慢（30ms），兼顾气口自然与短音节补齐
     g = 10.0 ** (target_db / 20.0)
@@ -621,7 +629,8 @@ def follow_source_envelope(src: np.ndarray, voc: np.ndarray, sr: int = SR):
         a = a_att if gi < prev else a_rel
         prev = a * prev + (1.0 - a) * gi
         out_g[i] = prev
-    centers = np.arange(len(out_g)) * hop + fl / 2.0
+    # librosa 的 center=True 帧中心就在 i*hop（前后已补 fl/2），不能再加 fl/2
+    centers = np.arange(len(out_g)) * hop
     gain = np.interp(np.arange(n), centers, out_g).astype(np.float32)
     out = voc * gain
     sos = butter(2, 50, btype="highpass", fs=sr, output="sos")
@@ -682,7 +691,8 @@ def apply_reverb(voc: np.ndarray, preset: str, wet: float, sr: int = SR):
                  "tail_s": float(ir.shape[0] / sr)}
 
 
-def finalize_loudness(mix: np.ndarray, sr: int, dst_wav: Path, dst_mp3: Path) -> dict:
+def finalize_loudness(mix: np.ndarray, sr: int, dst_wav: Path, dst_mp3: Path,
+                      model_label: str = "") -> dict:
     """Normalize to -14 LUFS, cap sample peak at -1.5 dBFS, export WAV + MP3."""
     import pyloudnorm as pyln
     from pydub import AudioSegment
@@ -701,16 +711,18 @@ def finalize_loudness(mix: np.ndarray, sr: int, dst_wav: Path, dst_mp3: Path) ->
     ceiling = 10 ** (-1.5 / 20)
     if peak > ceiling:
         out *= ceiling / peak
+        peak = ceiling
     sf.write(str(dst_wav), out, sr, subtype="PCM_24")
 
     # 直接从内存 PCM 构造分段编码 MP3，避免 pydub 慢速重读 24-bit WAV（长音频可省近 10 秒）
     pcm = (np.clip(out, -1.0, 1.0) * 32767.0).astype("<i2")
     seg = AudioSegment(data=pcm.tobytes(), sample_width=2, frame_rate=sr, channels=2)
+    artist = f"{model_label} · 粗制版大肥鱼声线翻唱工具" if model_label else "粗制版大肥鱼声线翻唱工具"
     seg.export(str(dst_mp3), format="mp3", bitrate="320k", tags={
-        "title": "音鲸声线翻唱（AI）",
-        "artist": "FeiyuVoice-RVC v1",
-        "album": "Whale Voice Lab",
-        "comment": "AI voice conversion; non-commercial use only",
+        "title": "粗制版大肥鱼声线翻唱（AI）",
+        "artist": artist,
+        "album": "粗制版大肥鱼声线翻唱工具",
+        "comment": "AI voice conversion; derivative work; non-commercial use only",
     })
     return {"gain_db": round(gain_db, 2), "peak_db": round(20 * np.log10(peak), 2)}
 
@@ -809,9 +821,9 @@ def analyze_artifacts(src_wav: Path, voc_wav: Path, sr: int = 16000) -> dict:
         {"key": "clip", "label": "削波 / 过载", "value": f"{clip_samples} 个样本",
          "status": "ok" if clip_samples == 0 else "fail",
          "hint": "峰值超过满刻度的采样点数量"},
-        {"key": "peak", "label": "峰值电平", "value": f"{peak_db:.1f} dBFS",
+        {"key": "peak", "label": "换声干声峰值", "value": f"{peak_db:.1f} dBFS",
          "status": "ok" if peak_db <= -0.5 else "warn",
-         "hint": "成品数字峰值，建议 ≤ -1 dBFS"},
+         "hint": "换声干声的数字峰值；最终成品会再统一母带到 -14 LUFS / 峰值 ≤ -1.5 dBFS"},
         {"key": "burst", "label": "气口 / 静音段杂点", "value": f"{bursts} 处",
          "status": "ok" if bursts == 0 else ("warn" if bursts <= 2 else "fail"),
          "hint": "原唱静音处被模型插入的短促噪声"},
@@ -953,8 +965,13 @@ def run_pipeline(job_id: str, input_path: Path, options: dict, progress):
             )
             vocal_db = _level_db(vocals)
             inst_db = _level_db(inst)
-            has_bgm = inst_db > -50.0 and inst_db > vocal_db - 25.0
+            # 用“有效段落”电平判断是否真有伴奏：避免把干声分离残留的低声压室噪误当伴奏
+            vocal_act = _active_rms_db(vocals)
+            inst_act = _active_rms_db(inst)
+            has_bgm = inst_act > -55.0 and inst_act > vocal_act - 25.0
             sep_info.update(vocal_db=round(vocal_db, 1), instrumental_db=round(inst_db, 1),
+                            vocal_active_db=round(vocal_act, 1),
+                            instrumental_active_db=round(inst_act, 1),
                             has_bgm=bool(has_bgm))
             if has_bgm:
                 sf.write(str(jd / "vocals.wav"), vocals, SR, subtype="PCM_24")
@@ -996,7 +1013,7 @@ def run_pipeline(job_id: str, input_path: Path, options: dict, progress):
         final_mix = reverbed
     final_wav = jd / "final.wav"
     final_mp3 = jd / "final.mp3"
-    loud_info = finalize_loudness(final_mix, SR, final_wav, final_mp3)
+    loud_info = finalize_loudness(final_mix, SR, final_wav, final_mp3, model_label=model["short"])
 
     progress("analyze", "检测电音与杂音…", 92)
     report = analyze_artifacts(input_wav, clean_wav)

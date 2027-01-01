@@ -24,6 +24,8 @@ JOB_ID_RE = re.compile(r"^[a-f0-9]{12}$")
 app = FastAPI(title="粗制版大肥鱼声线翻唱工具")
 JOBS: dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
+# 推理（分离 / 换声 / 混响）逐任务串行，避免多个任务同时抢核显与内存
+_PIPELINE_LOCK = threading.Lock()
 
 
 @app.on_event("startup")
@@ -45,19 +47,19 @@ def _worker(job_id: str, input_path: Path, options: dict) -> None:
             if job_id in JOBS:
                 JOBS[job_id].update(stage=stage, message=message, progress=pct)
 
-    with JOBS_LOCK:
-        JOBS[job_id].update(status="running", stage="load", message="加载模型…", progress=4)
-    try:
-        result = pipeline.run_pipeline(job_id, input_path, options, progress)
+    with _PIPELINE_LOCK:
         with JOBS_LOCK:
-            JOBS[job_id].update(status="done", stage="done", message="完成", progress=100,
-                                result=result, finished=time.time())
-    except Exception as exc:  # keep the message short for the UI
-        with JOBS_LOCK:
-            JOBS[job_id].update(status="error", stage="error", message=str(exc)[:300],
-                                error=str(exc)[:500], finished=time.time())
-    finally:
-        pipeline.release_memory()
+            JOBS[job_id].update(status="running", stage="load", message="加载模型…", progress=4)
+        try:
+            result = pipeline.run_pipeline(job_id, input_path, options, progress)
+            with JOBS_LOCK:
+                JOBS[job_id].update(status="done", stage="done", message="完成", progress=100,
+                                    result=result, finished=time.time())
+        except Exception as exc:  # keep the message short for the UI
+            with JOBS_LOCK:
+                JOBS[job_id].update(status="error", stage="error", message=str(exc)[:300],
+                                    error=str(exc)[:500], finished=time.time())
+    pipeline.release_memory()
 
 
 @app.get("/api/health")

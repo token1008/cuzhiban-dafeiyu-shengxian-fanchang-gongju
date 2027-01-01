@@ -465,9 +465,13 @@
       `Index ${Number(o.index_rate).toFixed(2)}`,
       `Protect ${Number(o.protect).toFixed(2)}`,
       o.cleanup ? "气口清理 开" : "气口清理 关",
-      result.separation && result.separation.applied
-        ? "原伴奏 已保留"
-        : (o.keep_bgm === false ? "整曲换声" : "干声模式"),
+      (() => {
+        const sep = result.separation || {};
+        if (sep.applied) return "原伴奏 已保留";
+        if (o.keep_bgm === false) return "整曲换声";
+        if (sep.error) return "分离失败 · 整曲换声";
+        return "干声模式";
+      })(),
       result.alignment && result.alignment.applied
         ? `对齐修正 ${Math.round(result.alignment.lag_ms || 0)}ms`
         : "对齐 原生",
