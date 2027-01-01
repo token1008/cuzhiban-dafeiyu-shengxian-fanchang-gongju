@@ -1,0 +1,23 @@
+# Python 3.11。推理环境建议使用 Intel Arc 核显（XPU）。
+# 先装 XPU 版 PyTorch（版本需匹配已安装的 Intel 驱动）：
+#   pip install --index-url https://download.pytorch.org/whl/xpu torch==2.8.0+xpu torchaudio==2.8.0+xpu
+torch>=2.8
+torchaudio>=2.8
+
+# 人声分离 / 换声后处理 / 服务端
+demucs==4.1.0
+fastapi>=0.110
+uvicorn>=0.30
+python-multipart>=0.0.9
+librosa==0.11.0
+soundfile>=0.14.0
+soxr>=1.2.0
+pydub>=0.25.1
+pyloudnorm>=0.2.0
+faiss-cpu>=1.14.0
+transformers>=5.0
+einops>=0.8.0
+onnxruntime>=1.20.0
+numpy>=1.26,<2
+scipy>=1.17
+matplotlib>=3.10

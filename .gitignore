@@ -1,0 +1,21 @@
+# runtime outputs (audio, images, logs, job data)
+outputs/
+*.log
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+
+# local tool/session metadata
+.mimosa/
+.playwright-cli/
+.pytest_cache/
+
+# screenshots / large media not needed in the repo
+ui_home.png
+ui_result.png
+
+# OS
+.DS_Store
+Thumbs.db

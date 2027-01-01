@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>粗制版大肥鱼声线翻唱工具</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='8' fill='%230a0e11'/%3E%3Cpath d='M7 26h5l2.5-8 3.5 15 3.5-20 3.5 24 3.5-17 2.5 6h4' fill='none' stroke='%23f2a65a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="bg-grid" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true">
+      <rect x="1" y="1" width="46" height="46" rx="8" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".45"/>
+      <path d="M7 26h5l2.5-8 3.5 15 3.5-20 3.5 24 3.5-17 2.5 6h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="38" cy="26" r="2.2" fill="currentColor"/>
+    </svg>
+    <div class="brand-text">
+      <span class="brand-name">粗制版大肥鱼声线翻唱工具</span>
+      <span class="brand-sub">CRUDE DAFEIYU VOICE COVER</span>
+    </div>
+  </div>
+  <div class="top-right">
+    <span class="engine-chip" id="engineChip"><i class="dot"></i><span id="engineText">正在唤醒引擎</span></span>
+    <a class="ghost-link" href="#about">使用说明</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <div class="eyebrow">DAFEIYU VOICE COVER <span>/</span> RVC · DEMUCS · INTEL XPU</div>
+    <h1>把一段歌声，<br><em>唱成大肥鱼的声线。</em></h1>
+    <p class="lede">上传干声或整首歌：自动分离人声与伴奏，在飞鱼 / 大肥鱼两套声线间切换，完成换声、卷积混响与电音 / 杂音检测，直接试听并下载成品。</p>
+  </section>
+
+  <div class="workspace">
+    <section class="rack" aria-label="控制台">
+      <div class="rack-head">
+        <span>CONTROL RACK</span>
+        <span class="mono">INPUT → OUTPUT</span>
+      </div>
+
+      <div class="step-block">
+        <div class="step-head">
+          <span class="num">01</span>
+          <h2>上传参考音</h2>
+          <span class="hint mono">WAV · MP3 · FLAC · M4A</span>
+        </div>
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="上传参考音，点击或拖入文件">
+          <input type="file" id="fileInput" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg,.aac" hidden>
+          <div class="dz-idle" id="dzIdle">
+            <svg viewBox="0 0 40 40" aria-hidden="true">
+              <path d="M20 27V10m0 0-6 6m6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M8 26v2.5A3.5 3.5 0 0 0 11.5 32h17a3.5 3.5 0 0 0 3.5-3.5V26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+            </svg>
+            <span class="dz-title">把参考音拖到这里</span>
+            <span class="dz-sub">或点击选择本地文件</span>
+          </div>
+          <div class="dz-file" id="dzFile" hidden>
+            <div class="file-row">
+              <span class="file-name" id="fileName"></span>
+              <button type="button" class="text-btn" id="changeFile">更换文件</button>
+            </div>
+            <canvas id="waveCanvas" height="72" aria-label="参考音波形"></canvas>
+            <div class="file-meta mono" id="fileMeta"></div>
+            <audio id="inputAudio" controls preload="metadata"></audio>
+          </div>
+        </div>
+        <p class="field-note">建议 10–180 秒的清晰人声或整首歌；最长 5 分钟，文件不超过 60 MB。</p>
+      </div>
+
+      <div class="step-block">
+        <div class="step-head">
+          <span class="num">02</span>
+          <h2>声线模型</h2>
+          <span class="hint" id="modelDesc">40 kHz · RVC v2</span>
+        </div>
+        <div class="model-grid" id="modelGrid" role="group" aria-label="声线模型选择"></div>
+      </div>
+
+      <div class="step-block">
+        <div class="step-head">
+          <span class="num">03</span>
+          <h2>混响空间</h2>
+          <span class="hint" id="presetDesc">明亮密集，流行人声常用</span>
+        </div>
+        <div class="preset-grid" id="presetGrid" role="group" aria-label="混响预设"></div>
+        <div class="slider-row">
+          <label for="wetRange">混响湿声 <output id="wetOut" class="mono">26%</output></label>
+          <input type="range" id="wetRange" min="0" max="100" value="26">
+        </div>
+      </div>
+
+      <details class="advanced">
+        <summary>
+          <span class="num">04</span>
+          <span class="adv-name">进阶参数</span>
+          <span class="summary-hint mono">PITCH / INDEX / PROTECT</span>
+        </summary>
+        <div class="adv-body">
+          <div class="slider-row">
+            <label for="pitchRange">移调（半音） <output id="pitchOut" class="mono">0</output></label>
+            <input type="range" id="pitchRange" min="-12" max="12" step="1" value="0">
+          </div>
+          <div class="slider-row">
+            <label for="indexRange">检索率 Index <output id="indexOut" class="mono">0.30</output></label>
+            <input type="range" id="indexRange" min="0" max="1" step="0.05" value="0.3">
+          </div>
+          <div class="slider-row">
+            <label for="protectRange">保护度 Protect <output id="protectOut" class="mono">0.33</output></label>
+            <input type="range" id="protectRange" min="0" max="0.5" step="0.01" value="0.33">
+          </div>
+          <label class="check-row">
+            <input type="checkbox" id="keepBgmCheck" checked>
+            <span><b>保留原伴奏</b><small>自动分离人声与伴奏，只换人声再混回原伴奏；纯干声会跳过</small></span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="cleanupCheck" checked>
+            <span><b>智能气口清理</b><small>在原唱静音处压低模型插进来的短促杂点</small></span>
+          </label>
+        </div>
+      </details>
+
+      <div class="action-block">
+        <button class="primary-btn" id="startBtn" disabled>
+          <span class="btn-label">开始合成</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13m0 0-5-5m5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="progress-panel" id="progressPanel" hidden aria-live="polite">
+          <div class="progress-top">
+            <span id="stageText">准备中…</span>
+            <span class="mono" id="elapsedText">0.0s</span>
+          </div>
+          <div class="bar"><i id="barFill"></i></div>
+          <ol class="stepper" id="stepper">
+            <li data-stage="decode">解码</li>
+            <li data-stage="separate">分离</li>
+            <li data-stage="convert">换声</li>
+            <li data-stage="clean">对齐清理</li>
+            <li data-stage="reverb">混响</li>
+            <li data-stage="analyze">检测</li>
+          </ol>
+          <p class="progress-hint" id="progressHint"></p>
+        </div>
+        <p class="error-text" id="errorText" hidden role="alert"></p>
+      </div>
+    </section>
+
+    <section class="result-panel" aria-label="合成结果">
+      <div class="result-empty" id="resultEmpty">
+        <svg class="empty-art" viewBox="0 0 360 150" aria-hidden="true">
+          <defs>
+            <linearGradient id="waveGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#f2a65a" stop-opacity="0"/>
+              <stop offset=".5" stop-color="#f2a65a" stop-opacity=".8"/>
+              <stop offset="1" stop-color="#f2a65a" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <line x1="0" y1="75" x2="360" y2="75" stroke="#1d2930" stroke-width="1"/>
+          <path d="M0 75h22l5-14 6 28 6-40 7 52 7-64 7 70 7-58 7 44 6-26 6 14h18l5-10 6 18 6-30 7 38 6-22 5 8h20l5-16 6 30 6-42 7 50 7-54 6 40 6-22 6 10h30l5-12 6 22 6-34 6 30 5-14h20l4-8 5 14 4-6h20"
+                fill="none" stroke="url(#waveGrad)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="180" cy="75" r="3" fill="#f2a65a"/>
+        </svg>
+        <h2>等待输入</h2>
+        <p>合成完成后，这里会出现成品试听、换声干声、频谱对照与杂音检测报告。</p>
+        <ul class="empty-points">
+          <li><span class="mono">01</span>换声模型 FeiyuVoice-RVC v1</li>
+          <li><span class="mono">02</span>卷积混响 · 5 种空间</li>
+          <li><span class="mono">03</span>8 项电音 / 杂音指标</li>
+        </ul>
+      </div>
+
+      <div class="result-body" id="resultBody" hidden>
+        <div class="verdict" id="verdict">
+          <div class="verdict-score"><span id="scoreNum">--</span><small>/ 100</small></div>
+          <div class="verdict-text">
+            <span class="verdict-chip" id="verdictChip">检测完成</span>
+            <p id="verdictSummary"></p>
+          </div>
+        </div>
+
+        <div class="player-block">
+          <div class="player-head">
+            <h3>成品 · 带混响</h3>
+            <div class="dl">
+              <a id="dlWav" download>WAV</a>
+              <a id="dlMp3" download>MP3</a>
+            </div>
+          </div>
+          <audio id="finalAudio" controls></audio>
+        </div>
+
+        <details class="dry-block">
+          <summary>换声干声（无混响）</summary>
+          <div class="dry-body">
+            <audio id="dryAudio" controls></audio>
+            <a id="dlDry" download>下载干声 WAV</a>
+          </div>
+        </details>
+
+        <div class="report-block">
+          <div class="report-head">
+            <h3>杂音 / 电音检测</h3>
+            <span class="mono">换声干声 · 混响前</span>
+          </div>
+          <div class="report-list" id="reportList"></div>
+        </div>
+
+        <div class="spec-block">
+          <div class="report-head">
+            <h3>频谱对照</h3>
+            <span class="mono">重点看 4–12 kHz 高频段</span>
+          </div>
+          <img id="specImg" alt="原唱与转换后人声的频谱对照图">
+        </div>
+
+        <div class="meta-line mono" id="metaLine"></div>
+        <button class="ghost-btn" id="againBtn">再合成一条</button>
+      </div>
+    </section>
+  </div>
+
+  <section id="about" class="about">
+    <div class="about-col">
+      <h2>它是怎么工作的</h2>
+      <ol class="flow">
+        <li><span class="mono">01</span><div><b>分离 / 换声</b><p>先用 Demucs 分离人声与伴奏，再用 RVC v2（ContentVec + RMVPE）把干声换成所选声线（飞鱼 / 大肥鱼），音高与咬字保持不变，最后混回原始伴奏。</p></div></li>
+        <li><span class="mono">02</span><div><b>对齐与清理</b><p>自动修正分块转换带来的时间漂移，并按原唱包络压低静音处模型插入的短促杂点。</p></div></li>
+        <li><span class="mono">03</span><div><b>混响与响度</b><p>合成脉冲响应做卷积混响，最终统一到 -14 LUFS、峰值不超过 -1.5 dBFS。</p></div></li>
+        <li><span class="mono">04</span><div><b>电音 / 杂音检测</b><p>对比原唱与换声干声：削波、峰值、气口杂点、高频平坦度（电音指标）、谐噪比、底噪等 8 项。</p></div></li>
+      </ol>
+    </div>
+    <div class="about-col">
+      <h2>使用须知</h2>
+      <div class="notice">
+        <p><b>参考音</b>：优先使用干净、少混响、单人的人声或清唱；带伴奏的歌曲会自动分离人声与伴奏，只对干声换声并混回原伴奏。</p>
+        <p><b>时长</b>：单次最长 5 分钟。Intel 核显推理下 5 分钟歌曲约 2–3 分钟完成（含人声分离）。</p>
+        <p><b>授权</b>：FeiyuVoice 声库仅限个人学习、娱乐与非商业创作；形象与声库版权归原作者。公开发布请标注 AI 生成内容并遵守平台规则。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="credits" class="credits">
+    <h2>项目性质与素材来源</h2>
+    <div class="notice credits-notice">
+      <p><b>非原创声明</b>：本工具不是原创作品，是对现有开源推理工具与第三方声线模型的粗制整合 / 改造版本（“粗制版”即此意）。原始算法、模型与训练数据均来自下述项目与作者；本仓库只做流程编排、核显推理适配、分块拼接修复与后处理整合。</p>
+      <p><b>声线模型 ① 大肥鱼 RVC 演唱版 v1</b>：作者 YinZilu / 尹紫鹭幻想社，模型权重与匹配索引采用 CC BY-NC 4.0（需署名、非商业）。模型与数据发布信息见 <a href="https://modelscope.cn/datasets/YinZilu/da-fei-yu-girl-voice-zh" target="_blank" rel="noopener">ModelScope · YinZilu/da-fei-yu-girl-voice-zh</a>。本项目未修改模型权重，只在推理端接入并做后处理。</p>
+      <p><b>声线模型 ② 飞鱼声线 FeiyuVoice-RVC v1</b>：来自网络公开的 RVC 声线模型（本地文件，检查点元数据未署名），原始发布渠道不详；如果你是作者或知情者，请联系补充署名与原始链接。</p>
+      <p><b>推理引擎与依赖</b>：<a href="https://github.com/IAHispano/Applio" target="_blank" rel="noopener">Applio</a>（MIT） · <a href="https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI" target="_blank" rel="noopener">RVC-Project</a> · <a href="https://github.com/facebookresearch/demucs" target="_blank" rel="noopener">Demucs</a>（MIT） · <a href="https://github.com/auspicious3000/contentvec" target="_blank" rel="noopener">ContentVec</a> · <a href="https://github.com/yxlllc/RMVPE" target="_blank" rel="noopener">RMVPE</a>。</p>
+      <p><b>素材获取</b>：上述代码、预训练权重与声线模型均从对应 GitHub / ModelScope 等公开渠道获取；本仓库不附带模型权重，运行时从本地路径加载。</p>
+      <p><b>权利与用途</b>：“大肥鱼”“飞鱼”等名称与角色形象归各自权利人所有；本工具与 DeepSeek 等官方无关联，也未获得任何官方背书。生成音频仅供个人学习、娱乐与非商业用途；公开发布请标注 AI 生成内容并遵守平台规则。</p>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <span>粗制版大肥鱼声线翻唱工具 · 本地部署 · 非官方改造版</span>
+  <span class="mono">声线模型 CC BY-NC 4.0 · 仅供非商用</span>
+</footer>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
